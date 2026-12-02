@@ -1,0 +1,1107 @@
+
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feeling Face 表情配對冒險</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Tone.js 產生可愛音效 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- 引入圓潤可愛字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Zen Maru Gothic', sans-serif;
+            background: linear-gradient(180deg, #E0F2FE 0%, #FEF9C3 55%, #DCFCE7 100%);
+            min-height: 100vh;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 立體可愛按鈕 */
+        .play-btn {
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease;
+            box-shadow: 0 5px 0 #0284C7;
+        }
+        .play-btn:active {
+            transform: translateY(5px);
+            box-shadow: 0 0 0 #0284C7;
+        }
+
+        /* 輕微搖晃回饋（不扣分、不出紅交叉） */
+        @keyframes gentleWiggle {
+            0%, 100% { transform: translate(-50%, -50%) rotate(0deg); }
+            25% { transform: translate(-55%, -50%) rotate(-4deg); }
+            75% { transform: translate(-45%, -50%) rotate(4deg); }
+        }
+        .animate-wiggle {
+            animation: gentleWiggle 0.35s ease-in-out;
+        }
+
+        /* 五官拼圖槽位 */
+        .face-slot {
+            transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
+        }
+        .face-slot.slot-empty {
+            border: 2px dashed #F59E0B;
+            background-color: rgba(254, 243, 199, 0.45);
+            border-radius: 9999px;
+        }
+        .face-slot.slot-filled {
+            border: none;
+            background-color: transparent;
+        }
+
+        /* 剪刀橫線分隔線 */
+        .scissors-rule {
+            border-top: 2.5px dashed #64748B;
+        }
+
+        /* 禮品格子 */
+        .reward-slot {
+            background: linear-gradient(180deg, #FFFFFF 0%, #F0F9FF 100%);
+            border: 3px solid #38BDF8;
+            box-shadow: 0 4px 0 #7DD3FC;
+        }
+    </style>
+</head>
+<body class="flex flex-col justify-between pb-6 text-slate-800">
+
+    <!-- ==================== 頂部列：全新繪圖標題、今日分數、15分鐘護眼鬧鐘 ==================== -->
+    <header class="bg-gradient-to-r from-sky-500 via-cyan-400 to-teal-400 text-white shadow-lg rounded-b-[2rem] px-3 sm:px-6 py-3.5 border-b-4 border-sky-600">
+        <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+            <!-- 今日分數 -->
+            <div class="bg-white text-sky-700 rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 flex items-center gap-2 shadow border-2 border-sky-200 shrink-0">
+                <span class="text-xl sm:text-2xl">⭐</span>
+                <div>
+                    <div class="text-[10px] sm:text-xs font-bold text-slate-400 leading-none">今日分數</div>
+                    <div class="text-lg sm:text-2xl font-black text-amber-500 leading-tight" id="score-display">0 分</div>
+                </div>
+            </div>
+
+            <!-- 中間主標題 -->
+            <div class="text-center flex-1">
+                <h1 class="text-xl sm:text-4xl font-black tracking-wide drop-shadow-[0_3px_0_rgba(3,105,161,0.55)]">
+                    😊 Feeling Face 配對遊戲
+                </h1>
+                <p class="text-[11px] sm:text-xs font-bold text-sky-950/80 bg-white/75 inline-block px-3 py-0.5 rounded-full mt-1">
+                    根據橫線下眼耳口鼻配對在臉上 • 讀出英文表情
+                </p>
+            </div>
+
+            <!-- 右上角15分鐘護眼小鬧鐘 -->
+            <div class="bg-amber-100 text-amber-950 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center gap-1.5 shadow border-2 border-amber-300 shrink-0">
+                <span class="text-lg sm:text-xl animate-pulse">⏰</span>
+                <div class="text-right">
+                    <div class="text-[10px] font-bold text-amber-700 leading-none">護眼鬧鐘</div>
+                    <div class="text-xs sm:text-sm font-black font-mono leading-tight" id="timer-display">15:00</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== 主遊戲畫布區 ==================== -->
+    <main class="max-w-4xl w-full mx-auto px-3 sm:px-5 my-auto py-4">
+        <div class="bg-white/90 border-4 border-sky-300 rounded-[2.2rem] p-4 sm:p-6 shadow-xl relative overflow-hidden">
+            <!-- 頂部草原與陽光裝飾背景 -->
+            <div class="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-sky-100/90 to-transparent -z-0"></div>
+
+            <div class="relative z-10">
+                <!-- 關卡進度與發聲按鈕 -->
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-sky-100 text-sky-800 border-2 border-sky-300 font-black px-3 py-1 rounded-full text-xs sm:text-sm">
+                            第 <span id="feeling-index-label">1 / 8</span> 關
+                        </span>
+                        <button onclick="unlockAudioAndSpeak(true)" class="bg-amber-300 hover:bg-amber-400 text-amber-950 font-black px-3.5 py-1 rounded-full text-xs sm:text-sm shadow-xs flex items-center gap-1 cursor-pointer">
+                            🔊 讀出表情
+                        </button>
+                        <button onclick="testSoundOutput()" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 font-black px-2.5 py-1 rounded-full text-xs cursor-pointer">
+                            🔔 試聲
+                        </button>
+                    </div>
+
+                    <div id="feeling-feedback" class="bg-amber-50 border-2 border-amber-300 text-amber-900 font-black px-3.5 py-1 rounded-full text-xs sm:text-sm">
+                        把下方眼耳口鼻放去臉上！
+                    </div>
+                </div>
+
+                <!-- 表情指令與英文讀音顯示 -->
+                <div class="text-center mb-3">
+                    <h2 id="feeling-prompt-title" class="text-2xl sm:text-4xl font-black text-indigo-950">
+                        Make a happy face!
+                    </h2>
+                    <div id="feeling-name-badge" class="inline-flex items-center gap-2 mt-1 bg-pink-100 text-pink-700 border border-pink-300 px-3.5 py-0.5 rounded-full text-xs sm:text-sm font-black transition-transform">
+                        <span>🗣️ 表情名稱：</span>
+                        <span id="feeling-spoken-name">Happy face</span>
+                    </div>
+                </div>
+
+                <!-- 上半區：參考小圖 + 空白臉孔拼圖區 -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center justify-items-center mb-3">
+                    <!-- 放大參考圖卡（點擊可讀出英文表情） -->
+                    <div class="sm:col-span-4 flex flex-col items-center">
+                        <button
+                            type="button"
+                            onclick="onReferenceImageTap()"
+                            title="撳一下讀出英文表情"
+                            class="bg-white hover:bg-sky-50 active:scale-95 border-4 border-sky-300 hover:border-amber-400 rounded-3xl p-2 shadow-md w-36 h-36 sm:w-44 sm:h-44 flex items-center justify-center transition cursor-pointer"
+                            id="feeling-reference-card"
+                        ></button>
+                        <span class="text-xs sm:text-sm font-black text-slate-600 mt-1.5 bg-sky-100/80 px-2.5 py-0.5 rounded-full">
+                            👀 參考表情（撳我讀英文）
+                        </span>
+                    </div>
+
+                    <!-- 放大空白臉孔主畫布 -->
+                    <div class="sm:col-span-8 relative w-72 h-76 sm:w-84 sm:h-88 flex items-center justify-center select-none" id="feeling-face-board">
+                        <!-- 由 JS 繪製空白臉與五官目標槽位 -->
+                    </div>
+                </div>
+
+                <!-- 橫線分隔線 (剪刀線) -->
+                <div class="scissors-rule my-3 flex items-center">
+                    <span class="text-xl -mt-4 bg-white px-2 rounded-full text-slate-600 shadow-2xs">✂️</span>
+                    <span class="text-[11px] font-bold text-slate-400 ml-auto -mt-4 bg-white/90 px-2 rounded-full">
+                        橫線下方：眼・眉・鼻・口・表情細節
+                    </span>
+                </div>
+
+                <!-- 放大橫線下的五官圖像區 -->
+                <div id="feeling-parts-pool" class="flex flex-wrap items-center justify-center gap-3 sm:gap-4 pt-2 min-h-[5.5rem]">
+                    <!-- 由 JS 渲染眼耳口鼻零件 -->
+                </div>
+
+                <!-- 底部操作列 -->
+                <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
+                    <button onclick="prevFeelingCard()" class="bg-white hover:bg-sky-50 border-2 border-sky-300 text-sky-700 font-black px-4 py-2 rounded-2xl text-sm shadow-xs cursor-pointer">
+                        ⬅️ 上一個
+                    </button>
+                    <button onclick="resetCurrentFeeling()" class="bg-amber-100 hover:bg-amber-200 border-2 border-amber-300 text-amber-900 font-black px-4 py-2 rounded-2xl text-sm shadow-xs cursor-pointer">
+                        🔄 重新放
+                    </button>
+                    <button onclick="nextFeelingCard()" class="play-btn bg-sky-500 hover:bg-sky-600 text-white font-black px-6 py-2 rounded-2xl text-sm sm:text-base cursor-pointer">
+                        下一個表情 ➡️
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ==================== 底部：兌換獎勵大按鈕 ==================== -->
+    <footer class="max-w-md w-full mx-auto px-4 pt-1">
+        <button onclick="openRewardShop()" class="play-btn w-full bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500 hover:brightness-105 text-amber-950 font-black py-3.5 rounded-3xl text-lg sm:text-xl flex items-center justify-center gap-2.5 border-2 border-amber-200 cursor-pointer" style="box-shadow: 0 5px 0 #D97706;">
+            <span class="text-2xl">🎁</span>
+            <span>兌換情緒小獎勵</span>
+        </button>
+    </footer>
+
+    <!-- ==================== 情緒小獎勵商店 Modal ==================== -->
+    <div id="reward-modal" class="fixed inset-0 z-40 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-[#F8FAFC] border-4 border-sky-400 rounded-[2rem] max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="bg-gradient-to-r from-sky-500 to-cyan-400 text-white px-4 py-3 flex items-center justify-between border-b-4 border-sky-600">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">🌟</span>
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-black">情緒星星小獎勵</h2>
+                        <p class="text-[11px] text-sky-100 font-bold">完成一塊完整表情臉可得 +5分！</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="bg-white text-sky-700 font-black px-3 py-1 rounded-xl text-sm shadow">
+                        ⭐ <span id="modal-score-display">0</span> 分
+                    </div>
+                    <button onclick="closeRewardShop()" class="bg-sky-700 hover:bg-sky-800 text-white font-black w-9 h-9 rounded-full flex items-center justify-center cursor-pointer">
+                        ✕
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3" id="reward-grid">
+                <!-- 由 JS 產生獎勵項目 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 15分鐘護眼休息提醒 Modal ==================== -->
+    <div id="timesup-modal" class="fixed inset-0 z-50 hidden bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white border-4 border-sky-400 rounded-[2rem] max-w-sm w-full p-6 text-center shadow-2xl">
+            <div class="text-5xl mb-2">⏰</div>
+            <h3 class="text-2xl font-black text-sky-600 mb-2">15 分鐘到喇！</h3>
+            <p class="text-lg font-black text-slate-700 mb-2">「今日玩夠喇，聽日再玩！」</p>
+            <p class="text-xs font-bold text-slate-500 mb-5">讓眼睛休息一陣，望下窗外或者飲啖水～</p>
+            <button onclick="resetTimerForParent()" class="text-xs font-bold text-sky-500 underline cursor-pointer">
+                家長延長 15 分鐘
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 通用提示視窗 ==================== -->
+    <div id="msg-modal" class="fixed inset-0 z-50 hidden bg-black/45 flex items-center justify-center p-4">
+        <div class="bg-white border-4 border-sky-400 rounded-3xl max-w-xs w-full p-5 text-center shadow-2xl">
+            <div id="msg-icon" class="text-5xl mb-2">🎉</div>
+            <h3 id="msg-title" class="text-xl font-black text-sky-700 mb-1">好叻呀！</h3>
+            <p id="msg-body" class="text-sm font-bold text-slate-600 mb-4"></p>
+            <button onclick="closeMsgModal()" class="play-btn bg-sky-500 text-white font-black w-full py-2.5 rounded-2xl cursor-pointer">
+                知道喇 🌟
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 1. 遊戲狀態 ====================
+        const gameState = {
+            score: 0,
+            secondsLeft: 15 * 60,
+            timerExpired: false,
+            claimedRewards: []
+        };
+
+        // ==================== 2. 8 款 Feeling Face 表情資料庫 ====================
+        const feelingCardsData = [
+            {
+                id: 'happy_blonde',
+                faceName: 'Happy face',
+                prompt: 'Make a happy face!',
+                hairColor: '#F5C55B',
+                skinColor: '#F8CCA4',
+                blushColor: '#F29B88',
+                shirtColor: '#60A5FA',
+                hairStyle: 'ponytail',
+                hasTeardrop: false,
+                eyeType: 'open_blue',
+                browType: 'soft_blonde',
+                mouthType: 'big_smile'
+            },
+            {
+                id: 'sad_boy',
+                faceName: 'Sad face',
+                prompt: 'Make a sad face!',
+                hairColor: '#EAB308',
+                skinColor: '#F7C9A1',
+                blushColor: '#F09886',
+                shirtColor: '#65A30D',
+                hairStyle: 'messy_boy',
+                hasTeardrop: true,
+                eyeType: 'sad_blue',
+                browType: 'sad_brow',
+                mouthType: 'frown'
+            },
+            {
+                id: 'surprised_girl',
+                faceName: 'Surprised face',
+                prompt: 'Make a surprised face!',
+                hairColor: '#27272A',
+                skinColor: '#E5A978',
+                blushColor: '#E88B72',
+                shirtColor: '#F97316',
+                hairStyle: 'braid',
+                hasTeardrop: false,
+                eyeType: 'wide_brown',
+                browType: 'dark_arch',
+                mouthType: 'surprised_o'
+            },
+            {
+                id: 'wink_girl',
+                faceName: 'Winking face',
+                prompt: 'Make a winking face!',
+                hairColor: '#1F2937',
+                skinColor: '#F7C79E',
+                blushColor: '#F29682',
+                shirtColor: '#F472B6',
+                hairStyle: 'bob_clip',
+                hasTeardrop: false,
+                eyeType: 'wink_pair',
+                browType: 'dark_arch',
+                mouthType: 'smile_open'
+            },
+            {
+                id: 'sleepy_girl',
+                faceName: 'Sleepy face',
+                prompt: 'Make a sleepy face!',
+                hairColor: '#9A5B2B',
+                skinColor: '#F8CCA4',
+                blushColor: '#F29B88',
+                shirtColor: '#93C5FD',
+                hairStyle: 'headband_wavy',
+                hasTeardrop: false,
+                eyeType: 'closed_lash',
+                browType: 'light_brow',
+                mouthType: 'yawn_o'
+            },
+            {
+                id: 'shy_girl',
+                faceName: 'Shy face',
+                prompt: 'Make a shy face!',
+                hairColor: '#292524',
+                skinColor: '#C68652',
+                blushColor: '#E07A67',
+                shirtColor: '#C084FC',
+                hairStyle: 'puffs',
+                hasTeardrop: false,
+                eyeType: 'shy_side',
+                browType: 'dark_arch',
+                mouthType: 'shy_smile'
+            },
+            {
+                id: 'laugh_boy',
+                faceName: 'Laughing face',
+                prompt: 'Make a laughing face!',
+                hairColor: '#27272A',
+                skinColor: '#C4834E',
+                blushColor: '#DF7864',
+                shirtColor: '#3B82F6',
+                hairStyle: 'curly_boy',
+                hasTeardrop: false,
+                eyeType: 'laugh_arc',
+                browType: 'dark_arch',
+                mouthType: 'laugh_wide'
+            },
+            {
+                id: 'smiling_boy',
+                faceName: 'Smiling face',
+                prompt: 'Make a smiling face!',
+                hairColor: '#1E1B18',
+                skinColor: '#F6C69C',
+                blushColor: '#F19582',
+                shirtColor: '#FB923C',
+                hairStyle: 'neat_boy',
+                hasTeardrop: false,
+                eyeType: 'open_brown',
+                browType: 'dark_arch',
+                mouthType: 'smile_open'
+            }
+        ];
+
+        const rewardCatalog = [
+            { id: 'r_sticker', icon: '🌈', name: '彩虹星星徽章', cost: 5, desc: '表揚你成功拼出表情！' },
+            { id: 'r_music', icon: '🎵', name: '開心節奏小曲', cost: 10, desc: '播放一段快樂小旋律！' },
+            { id: 'r_snack', icon: '🍪', name: '美味曲奇獎券', cost: 15, desc: '儲夠 15 分換一份小點心！' },
+            { id: 'r_trophy', icon: '🏆', name: '情緒小大師獎盃', cost: 25, desc: '集齊多款表情嘅榮譽獎盃！' }
+        ];
+
+        let currentFeelingIdx = 0;
+        let selectedPartId = null;
+        let placedPartsMap = {};
+        let completedAwarded = false;
+
+        // ==================== 3. 音效與英文發聲 ====================
+        let audioUnlocked = false;
+        let toneSynth = null;
+
+        function ensureToneReady() {
+            try {
+                if (typeof Tone === 'undefined') return null;
+                if (!toneSynth) {
+                    toneSynth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.01, decay: 0.16, sustain: 0.08, release: 0.3 }
+                    }).toDestination();
+                    toneSynth.volume.value = 2;
+                }
+                if (Tone.context && Tone.context.state !== 'running') {
+                    Tone.start().catch(() => {});
+                }
+                return toneSynth;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        // 瀏覽器原生 Web Audio 備用音效（即使 Tone 或語音被限制仍可發聲）
+        function playFallbackWebAudioTone(type) {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!window.__feelingAudioCtx) {
+                    window.__feelingAudioCtx = new AudioCtx();
+                }
+                const ctx = window.__feelingAudioCtx;
+                if (ctx.state === 'suspended') {
+                    ctx.resume().catch(() => {});
+                }
+                const now = ctx.currentTime;
+                const notes = type === 'win'
+                    ? [523.25, 659.25, 783.99, 1046.5]
+                    : (type === 'wiggle' ? [246.94, 196.0] : [587.33, 880.0]);
+
+                notes.forEach((freq, idx) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+                    gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+                    gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.09 + 0.015);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.09 + 0.24);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now + idx * 0.09);
+                    osc.stop(now + idx * 0.09 + 0.25);
+                });
+            } catch (e) {}
+        }
+
+        function unlockAudioContext() {
+            audioUnlocked = true;
+            ensureToneReady();
+            playFallbackWebAudioTone('ok');
+            if ('speechSynthesis' in window) {
+                try {
+                    window.speechSynthesis.resume();
+                } catch (e) {}
+            }
+        }
+
+        function playChime(type) {
+            playFallbackWebAudioTone(type);
+            try {
+                const synth = ensureToneReady();
+                if (!synth) return;
+                const now = Tone.now() + 0.02;
+                if (type === 'ok') {
+                    synth.triggerAttackRelease(['C6', 'G6'], '16n', now);
+                } else if (type === 'wiggle') {
+                    synth.triggerAttackRelease(['A3'], '16n', now);
+                } else if (type === 'win') {
+                    synth.triggerAttackRelease('C5', '16n', now);
+                    synth.triggerAttackRelease('E5', '16n', now + 0.08);
+                    synth.triggerAttackRelease('G5', '16n', now + 0.16);
+                    synth.triggerAttackRelease('C6', '8n', now + 0.24);
+                }
+            } catch (e) {}
+        }
+
+        // 以語音節奏旋律模擬表情音節（當裝置或 iframe 封鎖 speechSynthesis 時作聽覺提示）
+        function playSyllableMelody(phrase) {
+            const words = String(phrase || 'Happy face').trim().split(/\s+/).filter(Boolean);
+            const count = Math.max(2, Math.min(4, words.length));
+            const scale = [523.25, 587.33, 659.25, 783.99];
+            for (let i = 0; i < count; i++) {
+                setTimeout(() => {
+                    playFallbackWebAudioTone(i === count - 1 ? 'win' : 'ok');
+                }, i * 180);
+            }
+            return scale;
+        }
+
+        function speakEnglishText(phrase) {
+            try {
+                ensureToneReady();
+                if (!('speechSynthesis' in window)) {
+                    playSyllableMelody(phrase);
+                    return;
+                }
+                const synth = window.speechSynthesis;
+                try {
+                    synth.resume();
+                } catch (e) {}
+
+                let speechStarted = false;
+                const voices = synth.getVoices ? synth.getVoices() : [];
+                const englishVoice =
+                    voices.find(v => /^en[-_](US|GB|AU|CA)/i.test(v.lang)) ||
+                    voices.find(v => /^en/i.test(v.lang)) ||
+                    null;
+
+                const utter = new SpeechSynthesisUtterance(phrase);
+                utter.lang = englishVoice ? englishVoice.lang : 'en-US';
+                if (englishVoice) {
+                    utter.voice = englishVoice;
+                }
+                utter.rate = 0.92;
+                utter.pitch = 1.1;
+                utter.volume = 1.0;
+
+                utter.onstart = () => {
+                    speechStarted = true;
+                };
+                utter.onerror = () => {
+                    if (!speechStarted) {
+                        playSyllableMelody(phrase);
+                    }
+                };
+
+                try {
+                    synth.cancel();
+                } catch (e) {}
+
+                synth.speak(utter);
+
+                // 若 450ms 內仍未觸發語音（例如部分沙盒環境不支援 TTS），播放清晰音聲提示
+                setTimeout(() => {
+                    if (!speechStarted && !synth.speaking) {
+                        playSyllableMelody(phrase);
+                    }
+                }, 450);
+            } catch (e) {
+                playSyllableMelody(phrase);
+            }
+        }
+
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.onvoiceschanged !== undefined) {
+            window.speechSynthesis.onvoiceschanged = () => {
+                window.speechSynthesis.getVoices();
+            };
+        }
+
+        function speakCurrentFeeling(withPrompt = false) {
+            const card = feelingCardsData[currentFeelingIdx];
+            if (!card) return;
+            speakEnglishText(withPrompt ? `${card.prompt} ${card.faceName}!` : card.faceName);
+        }
+
+        function onReferenceImageTap() {
+            const card = feelingCardsData[currentFeelingIdx];
+            if (!card) return;
+            unlockAudioContext();
+            const phrase = `${card.faceName}!`;
+            const fb = document.getElementById('feeling-feedback');
+            if (fb) {
+                fb.textContent = `🗣️ 參考圖片讀音：${phrase}`;
+            }
+            const refCard = document.getElementById('feeling-reference-card');
+            if (refCard) {
+                refCard.classList.add('ring-4', 'ring-amber-300');
+                setTimeout(() => {
+                    refCard.classList.remove('ring-4', 'ring-amber-300');
+                }, 500);
+            }
+            speakEnglishText(phrase);
+        }
+
+        function unlockAudioAndSpeak(withPrompt = false) {
+            unlockAudioContext();
+            speakCurrentFeeling(withPrompt);
+        }
+
+        function testSoundOutput() {
+            unlockAudioContext();
+            const card = feelingCardsData[currentFeelingIdx];
+            const phrase = card ? `${card.faceName}!` : 'Happy face!';
+            document.getElementById('feeling-feedback').textContent = `🔊 正在播放：${phrase}`;
+            speakEnglishText(phrase);
+        }
+
+        // 首次點擊或觸控畫面任何位置時自動解鎖音效引擎
+        document.addEventListener('pointerdown', () => {
+            if (!audioUnlocked) {
+                unlockAudioContext();
+            } else {
+                ensureToneReady();
+                if ('speechSynthesis' in window) {
+                    try { window.speechSynthesis.resume(); } catch (e) {}
+                }
+            }
+        }, { passive: true });
+
+        // ==================== 4. 五官座標與 SVG 繪圖函式 ====================
+        function getCardParts(card) {
+            const parts = [
+                { id: 'left_eye', short: '左眼', label: 'Left eye', top: '48%', left: '40%', w: '18%', h: '14%' },
+                { id: 'right_eye', short: '右眼', label: 'Right eye', top: '48%', left: '60%', w: '18%', h: '14%' },
+                { id: 'left_brow', short: '左眉', label: 'Left eyebrow', top: '38%', left: '40%', w: '16%', h: '9%' },
+                { id: 'right_brow', short: '右眉', label: 'Right eyebrow', top: '38%', left: '60%', w: '16%', h: '9%' },
+                { id: 'nose', short: '鼻子', label: 'Nose', top: '55%', left: '50%', w: '14%', h: '10%' },
+                { id: 'mouth', short: '嘴巴', label: 'Mouth', top: '65%', left: '50%', w: '24%', h: '16%' }
+            ];
+            if (card && card.hasTeardrop) {
+                parts.push({
+                    id: 'teardrop',
+                    short: '眼淚',
+                    label: 'Teardrop',
+                    top: '57%',
+                    left: '63%',
+                    w: '11%',
+                    h: '14%'
+                });
+            }
+            return parts;
+        }
+
+        function renderPartGraphic(partId, card) {
+            if (!card) return '';
+            const browColor = card.browType === 'soft_blonde'
+                ? '#D99B26'
+                : (card.browType === 'light_brow' ? '#A16207' : '#292524');
+
+            if (partId === 'left_brow' || partId === 'right_brow') {
+                const isSad = card.browType === 'sad_brow';
+                const d = isSad
+                    ? 'M8 14 Q20 7 32 10'
+                    : 'M8 13 Q20 6 32 13';
+                return `
+                    <svg viewBox="0 0 40 20" class="w-full h-full">
+                        <path d="${d}" fill="none" stroke="${browColor}" stroke-width="3.4" stroke-linecap="round"/>
+                    </svg>
+                `;
+            }
+
+            if (partId === 'nose') {
+                return `
+                    <svg viewBox="0 0 36 24" class="w-full h-full">
+                        <ellipse cx="18" cy="13" rx="7" ry="4.5" fill="#E0946E" opacity="0.85"/>
+                        <circle cx="15" cy="14" r="1.4" fill="#9A5537"/>
+                        <circle cx="21" cy="14" r="1.4" fill="#9A5537"/>
+                    </svg>
+                `;
+            }
+
+            if (partId === 'teardrop') {
+                return `
+                    <svg viewBox="0 0 28 36" class="w-full h-full">
+                        <path d="M14 4 C14 4 5 17 5 23 C5 28 9 32 14 32 C19 32 23 28 23 23 C23 17 14 4 14 4 Z" fill="#38BDF8" stroke="#0284C7" stroke-width="1.5"/>
+                        <ellipse cx="11" cy="22" rx="2" ry="4" fill="#E0F2FE" opacity="0.85"/>
+                    </svg>
+                `;
+            }
+
+            if (partId === 'left_eye' || partId === 'right_eye') {
+                const irisColor = card.eyeType === 'open_blue' || card.eyeType === 'sad_blue'
+                    ? '#2563EB'
+                    : (card.eyeType === 'laugh_arc' ? '#1E293B' : '#451A03');
+
+                if (card.eyeType === 'laugh_arc') {
+                    return `
+                        <svg viewBox="0 0 44 32" class="w-full h-full">
+                            <path d="M7 20 Q22 6 37 20" fill="none" stroke="${irisColor}" stroke-width="4" stroke-linecap="round"/>
+                        </svg>
+                    `;
+                }
+
+                if (card.eyeType === 'closed_lash') {
+                    return `
+                        <svg viewBox="0 0 44 32" class="w-full h-full">
+                            <path d="M7 13 Q22 24 37 13" fill="none" stroke="#5C3A21" stroke-width="3.2" stroke-linecap="round"/>
+                            <path d="M12 17 L10 22 M22 20 L22 25 M32 17 L34 22" stroke="#5C3A21" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                    `;
+                }
+
+                if (card.eyeType === 'wink_pair' && partId === 'right_eye') {
+                    return `
+                        <svg viewBox="0 0 44 32" class="w-full h-full">
+                            <path d="M8 14 Q22 23 36 14" fill="none" stroke="#292524" stroke-width="3.4" stroke-linecap="round"/>
+                            <path d="M31 17 L36 21" stroke="#292524" stroke-width="2.4" stroke-linecap="round"/>
+                        </svg>
+                    `;
+                }
+
+                const rOuter = card.eyeType === 'wide_brown' ? 11.5 : 9.5;
+                const cxPupil = card.eyeType === 'shy_side' ? 24 : 22;
+                return `
+                    <svg viewBox="0 0 44 32" class="w-full h-full">
+                        <ellipse cx="22" cy="16" rx="${rOuter}" ry="${rOuter}" fill="#FFFFFF" stroke="#334155" stroke-width="1.5"/>
+                        <circle cx="${cxPupil}" cy="16.5" r="${rOuter * 0.62}" fill="${irisColor}"/>
+                        <circle cx="${cxPupil}" cy="16.5" r="${rOuter * 0.32}" fill="#0F172A"/>
+                        <circle cx="${cxPupil - 2.5}" cy="13.5" r="2.5" fill="#FFFFFF"/>
+                        ${card.eyeType === 'sad_blue' ? `<path d="M11 11 Q22 15 33 10" fill="none" stroke="#1E3A8A" stroke-width="2"/>` : ''}
+                    </svg>
+                `;
+            }
+
+            if (partId === 'mouth') {
+                if (card.mouthType === 'frown') {
+                    return `
+                        <svg viewBox="0 0 56 34" class="w-full h-full">
+                            <path d="M12 24 Q28 11 44 24" fill="none" stroke="#9F1239" stroke-width="3.8" stroke-linecap="round"/>
+                        </svg>
+                    `;
+                }
+                if (card.mouthType === 'surprised_o') {
+                    return `
+                        <svg viewBox="0 0 56 38" class="w-full h-full">
+                            <ellipse cx="28" cy="19" rx="9" ry="12" fill="#991B1B" stroke="#7F1D1D" stroke-width="2"/>
+                            <ellipse cx="28" cy="24" rx="5.5" ry="5" fill="#FB7185"/>
+                        </svg>
+                    `;
+                }
+                if (card.mouthType === 'yawn_o') {
+                    return `
+                        <svg viewBox="0 0 56 40" class="w-full h-full">
+                            <ellipse cx="28" cy="20" rx="11" ry="14" fill="#881337" stroke="#4C0519" stroke-width="2"/>
+                            <ellipse cx="28" cy="26" rx="7" ry="5.5" fill="#FDA4AF"/>
+                        </svg>
+                    `;
+                }
+                if (card.mouthType === 'shy_smile') {
+                    return `
+                        <svg viewBox="0 0 56 32" class="w-full h-full">
+                            <path d="M14 14 Q28 24 42 14" fill="none" stroke="#9D174D" stroke-width="3.2" stroke-linecap="round"/>
+                        </svg>
+                    `;
+                }
+                return `
+                    <svg viewBox="0 0 60 38" class="w-full h-full">
+                        <path d="M10 11 Q30 13 50 11 C50 27 40 34 30 34 C20 34 10 27 10 11 Z" fill="#991B1B" stroke="#7F1D1D" stroke-width="2"/>
+                        <path d="M13 13 L47 13 L45 18 L15 18 Z" fill="#FFFFFF"/>
+                        <ellipse cx="30" cy="27" rx="11" ry="6" fill="#FB7185"/>
+                    </svg>
+                `;
+            }
+
+            return '';
+        }
+
+        function renderCharacterIllustration(card, isBlankBoard = false) {
+            if (!card) return '';
+            const parts = getCardParts(card);
+            const filledSVG = isBlankBoard
+                ? ''
+                : parts.map(p => {
+                    const posMap = {
+                        left_eye: { x: 31, y: 41, w: 18, h: 14 },
+                        right_eye: { x: 51, y: 41, w: 18, h: 14 },
+                        left_brow: { x: 32, y: 33.5, w: 16, h: 8 },
+                        right_brow: { x: 52, y: 33.5, w: 16, h: 8 },
+                        nose: { x: 43, y: 50, w: 14, h: 10 },
+                        mouth: { x: 38, y: 57, w: 24, h: 16 },
+                        teardrop: { x: 57.5, y: 50, w: 11, h: 14 }
+                    };
+                    const box = posMap[p.id] || { x: 40, y: 45, w: 20, h: 15 };
+                    return `<g transform="translate(${box.x}, ${box.y})">${renderPartGraphic(p.id, card).replace('<svg ', `<svg width="${box.w}" height="${box.h}" `)}</g>`;
+                }).join('');
+
+            let backHairSVG = '';
+            let frontHairSVG = '';
+
+            if (card.hairStyle === 'ponytail') {
+                backHairSVG = `<path d="M68 25 C84 22 90 42 78 58 C73 46 72 35 68 25 Z" fill="${card.hairColor}"/><path d="M69 27 C73 25 76 28 75 32 L68 31 Z" fill="#38BDF8"/>`;
+                frontHairSVG = `<path d="M25 44 C25 16 75 16 75 44 C66 28 55 24 50 30 C45 24 34 28 25 44 Z" fill="${card.hairColor}"/>`;
+            } else if (card.hairStyle === 'messy_boy') {
+                frontHairSVG = `<path d="M25 44 C24 18 42 13 54 15 C66 14 76 24 75 44 C68 30 60 27 52 33 C45 26 34 30 25 44 Z" fill="${card.hairColor}"/>`;
+            } else if (card.hairStyle === 'braid') {
+                backHairSVG = `<path d="M33 67 L29 77 L36 81 L31 89 L38 92" fill="none" stroke="${card.hairColor}" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="35" cy="92" r="3" fill="#EA580C"/>`;
+                frontHairSVG = `<path d="M25 45 C25 16 75 16 75 45 C66 28 54 24 49 31 C43 24 34 28 25 45 Z" fill="${card.hairColor}"/>`;
+            } else if (card.hairStyle === 'bob_clip') {
+                backHairSVG = `<path d="M24 40 C21 56 24 68 31 71 L69 71 C76 68 79 56 76 40 Z" fill="${card.hairColor}"/>`;
+                frontHairSVG = `<path d="M25 42 C25 16 75 16 75 42 L25 42 Z" fill="${card.hairColor}"/><rect x="61" y="29" width="11" height="5.5" rx="2.5" transform="rotate(18 66 32)" fill="#F472B6"/>`;
+            } else if (card.hairStyle === 'headband_wavy') {
+                backHairSVG = `<path d="M24 42 C16 56 26 70 20 84 C28 84 32 72 30 58 Z M76 42 C84 56 74 70 80 84 C72 84 68 72 70 58 Z" fill="${card.hairColor}"/>`;
+                frontHairSVG = `<path d="M25 44 C25 16 75 16 75 44 C68 28 56 24 50 30 C44 24 32 28 25 44 Z" fill="${card.hairColor}"/><path d="M27 38 C32 20 68 20 73 38" fill="none" stroke="#FACC15" stroke-width="4.2" stroke-linecap="round"/>`;
+            } else if (card.hairStyle === 'puffs') {
+                backHairSVG = `<circle cx="23" cy="25" r="12" fill="${card.hairColor}"/><circle cx="77" cy="25" r="12" fill="${card.hairColor}"/><rect x="26" y="28" width="9" height="4" rx="2" transform="rotate(-25 30 30)" fill="#FACC15"/><rect x="65" y="28" width="9" height="4" rx="2" transform="rotate(25 70 30)" fill="#FACC15"/>`;
+                frontHairSVG = `<path d="M26 42 C26 16 74 16 74 42 C66 26 55 24 50 29 C45 24 34 26 26 42 Z" fill="${card.hairColor}"/>`;
+            } else if (card.hairStyle === 'curly_boy') {
+                frontHairSVG = `<path d="M24 42 C20 22 36 14 50 15 C64 14 80 22 76 42 C70 28 30 28 24 42 Z" fill="${card.hairColor}"/><circle cx="32" cy="22" r="6" fill="${card.hairColor}"/><circle cx="44" cy="18" r="6.5" fill="${card.hairColor}"/><circle cx="56" cy="18" r="6.5" fill="${card.hairColor}"/><circle cx="68" cy="22" r="6" fill="${card.hairColor}"/>`;
+            } else {
+                frontHairSVG = `<path d="M25 43 C25 16 75 16 75 43 L68 31 L61 40 L53 30 L45 40 L37 31 L31 40 Z" fill="${card.hairColor}"/>`;
+            }
+
+            return `
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                    ${backHairSVG}
+                    <path d="M39 68 L39 84 L61 84 L61 68 Z" fill="${card.skinColor}"/>
+                    <path d="M22 95 C24 81 36 77 50 77 C64 77 76 81 78 95 Z" fill="${card.shirtColor}"/>
+                    <ellipse cx="23" cy="52" rx="4.5" ry="7" fill="${card.skinColor}"/>
+                    <ellipse cx="77" cy="52" rx="4.5" ry="7" fill="${card.skinColor}"/>
+                    <ellipse cx="50" cy="49" rx="25" ry="27" fill="${card.skinColor}"/>
+                    <ellipse cx="33" cy="55" rx="5.5" ry="3.6" fill="${card.blushColor}" opacity="0.55"/>
+                    <ellipse cx="67" cy="55" rx="5.5" ry="3.6" fill="${card.blushColor}" opacity="0.55"/>
+                    ${frontHairSVG}
+                    ${filledSVG}
+                </svg>
+            `;
+        }
+
+        // ==================== 5. 渲染與互動配對 ====================
+        function renderFeelingCard() {
+            const card = feelingCardsData[currentFeelingIdx];
+            if (!card) return;
+
+            placedPartsMap = {};
+            selectedPartId = null;
+            completedAwarded = false;
+
+            document.getElementById('feeling-index-label').textContent = `${currentFeelingIdx + 1} / ${feelingCardsData.length}`;
+            document.getElementById('feeling-prompt-title').textContent = card.prompt;
+            document.getElementById('feeling-spoken-name').textContent = card.faceName;
+
+            const fb = document.getElementById('feeling-feedback');
+            fb.textContent = '把下方眼耳口鼻放去臉上！';
+            fb.className = 'bg-amber-50 border-2 border-amber-300 text-amber-900 font-black px-3.5 py-1 rounded-full text-xs sm:text-sm';
+
+            document.getElementById('feeling-reference-card').innerHTML = renderCharacterIllustration(card, false);
+
+            const parts = getCardParts(card);
+            const board = document.getElementById('feeling-face-board');
+            const slotsHTML = parts.map(p => `
+                <button
+                    type="button"
+                    data-slot="${p.id}"
+                    onclick="onDropOrTapSlot('${p.id}')"
+                    ondragover="event.preventDefault()"
+                    ondrop="onDropToSlot(event, '${p.id}')"
+                    style="top:${p.top}; left:${p.left}; width:${p.w}; height:${p.h}; transform:translate(-50%, -50%);"
+                    class="face-slot slot-empty absolute flex items-center justify-center cursor-pointer"
+                    title="${p.label}"
+                >
+                    <span id="slot-content-${p.id}" class="w-full h-full flex items-center justify-center"></span>
+                </button>
+            `).join('');
+
+            board.innerHTML = `
+                <div class="w-full h-full pointer-events-none">${renderCharacterIllustration(card, true)}</div>
+                ${slotsHTML}
+            `;
+
+            const pool = document.getElementById('feeling-parts-pool');
+            const shuffled = [...parts].sort(() => Math.random() - 0.5);
+            pool.innerHTML = shuffled.map(p => `
+                <button
+                    type="button"
+                    id="part-chip-${p.id}"
+                    draggable="true"
+                    ondragstart="onDragPartStart(event, '${p.id}')"
+                    onclick="onSelectPartChip('${p.id}')"
+                    class="bg-white hover:bg-amber-50 border-2 border-dashed border-sky-400 rounded-2xl w-20 h-18 sm:w-24 sm:h-20 p-2 flex flex-col items-center justify-center shadow-xs transition active:scale-95 cursor-pointer"
+                >
+                    <div class="w-13 h-11 sm:w-15 sm:h-12 flex items-center justify-center pointer-events-none">
+                        ${renderPartGraphic(p.id, card)}
+                    </div>
+                    <span class="text-[11px] font-bold text-slate-500 mt-0.5">${p.short}</span>
+                </button>
+            `).join('');
+        }
+
+        function onDragPartStart(event, partId) {
+            selectedPartId = partId;
+            try {
+                event.dataTransfer.setData('text/plain', partId);
+            } catch (e) {}
+        }
+
+        function onDropToSlot(event, slotId) {
+            event.preventDefault();
+            let partId = selectedPartId;
+            try {
+                const dropped = event.dataTransfer.getData('text/plain');
+                if (dropped) partId = dropped;
+            } catch (e) {}
+            if (partId) {
+                attemptPlacePart(partId, slotId);
+            }
+        }
+
+        function onSelectPartChip(partId) {
+            if (placedPartsMap[partId]) return;
+            selectedPartId = partId;
+            const card = feelingCardsData[currentFeelingIdx];
+            const info = getCardParts(card).find(p => p.id === partId);
+
+            document.querySelectorAll('[id^="part-chip-"]').forEach(el => {
+                el.classList.remove('ring-3', 'ring-amber-400', 'bg-amber-50');
+            });
+            const chip = document.getElementById(`part-chip-${partId}`);
+            if (chip) {
+                chip.classList.add('ring-3', 'ring-amber-400', 'bg-amber-50');
+            }
+            if (info) {
+                speakEnglishText(info.label);
+                document.getElementById('feeling-feedback').textContent = `已揀 ${info.label}，撳臉上對應位置！`;
+            }
+        }
+
+        function onDropOrTapSlot(slotId) {
+            if (selectedPartId) {
+                attemptPlacePart(selectedPartId, slotId);
+            } else {
+                const card = feelingCardsData[currentFeelingIdx];
+                const expected = getCardParts(card).find(p => p.id === slotId && !placedPartsMap[p.id]);
+                if (expected) {
+                    attemptPlacePart(expected.id, slotId);
+                }
+            }
+        }
+
+        function attemptPlacePart(partId, slotId) {
+            if (gameState.timerExpired) return;
+            const card = feelingCardsData[currentFeelingIdx];
+            const fb = document.getElementById('feeling-feedback');
+
+            if (partId === slotId) {
+                placedPartsMap[partId] = true;
+                selectedPartId = null;
+
+                const slotContent = document.getElementById(`slot-content-${slotId}`);
+                const slotBtn = document.querySelector(`[data-slot="${slotId}"]`);
+                if (slotContent) slotContent.innerHTML = renderPartGraphic(partId, card);
+                if (slotBtn) {
+                    slotBtn.classList.remove('slot-empty');
+                    slotBtn.classList.add('slot-filled');
+                }
+
+                const chip = document.getElementById(`part-chip-${partId}`);
+                if (chip) {
+                    chip.classList.remove('ring-3', 'ring-amber-400', 'bg-amber-50');
+                    chip.classList.add('opacity-35', 'pointer-events-none', 'border-emerald-400');
+                }
+
+                playChime('ok');
+
+                const total = getCardParts(card).length;
+                const placed = Object.keys(placedPartsMap).length;
+
+                if (placed === total && !completedAwarded) {
+                    completedAwarded = true;
+                    gameState.score += 5;
+                    saveGameState();
+                    updateScoreUI();
+                    playChime('win');
+                    fb.textContent = `🎉 ${card.faceName}! +5分!`;
+                    fb.className = 'bg-emerald-100 border-2 border-emerald-400 text-emerald-800 font-black px-3.5 py-1 rounded-full text-xs sm:text-sm';
+
+                    const badge = document.getElementById('feeling-name-badge');
+                    if (badge) {
+                        badge.className = 'inline-flex items-center gap-2 mt-1 bg-amber-300 text-indigo-950 border-2 border-amber-500 px-4 py-1 rounded-full text-sm sm:text-base font-black scale-105 transition-transform shadow-xs';
+                    }
+
+                    // 完成整塊表情配圖後清楚讀出英文表情名稱
+                    speakEnglishText(`${card.faceName}! ${card.faceName}!`);
+                    setTimeout(() => {
+                        if (feelingCardsData[currentFeelingIdx]?.id === card.id && completedAwarded) {
+                            speakEnglishText(card.faceName);
+                        }
+                    }, 1250);
+                } else {
+                    fb.textContent = `👍 放啱喇 (${placed}/${total})！`;
+                }
+            } else {
+                playChime('wiggle');
+                const slotBtn = document.querySelector(`[data-slot="${slotId}"]`);
+                if (slotBtn) {
+                    slotBtn.classList.remove('animate-wiggle');
+                    void slotBtn.offsetWidth;
+                    slotBtn.classList.add('animate-wiggle');
+                }
+                fb.textContent = '😊 呢度唔係呢個位，再睇下參考圖！';
+            }
+        }
+
+        function resetCurrentFeeling() {
+            renderFeelingCard();
+        }
+
+        function nextFeelingCard() {
+            currentFeelingIdx = (currentFeelingIdx + 1) % feelingCardsData.length;
+            renderFeelingCard();
+            speakCurrentFeeling(true);
+        }
+
+        function prevFeelingCard() {
+            currentFeelingIdx = (currentFeelingIdx - 1 + feelingCardsData.length) % feelingCardsData.length;
+            renderFeelingCard();
+            speakCurrentFeeling(true);
+        }
+
+        // ==================== 6. 獎勵商店、計時器與儲存 ====================
+        function openRewardShop() {
+            document.getElementById('modal-score-display').textContent = gameState.score;
+            const grid = document.getElementById('reward-grid');
+            grid.innerHTML = rewardCatalog.map(item => {
+                const claimed = gameState.claimedRewards.includes(item.id);
+                return `
+                    <div class="reward-slot rounded-2xl p-3.5 flex flex-col justify-between items-center text-center">
+                        <div>
+                            <div class="text-4xl mb-1.5">${item.icon}</div>
+                            <h3 class="font-black text-base text-slate-800">${item.name}</h3>
+                            <p class="text-xs font-bold text-slate-500 mt-0.5 mb-3">${item.desc}</p>
+                        </div>
+                        <button
+                            onclick="claimReward('${item.id}')"
+                            class="w-full py-2 rounded-xl font-black text-xs sm:text-sm cursor-pointer ${claimed ? 'bg-emerald-500 text-white' : 'bg-amber-400 hover:bg-amber-500 text-amber-950 shadow-xs'}"
+                        >
+                            ${claimed ? '✔ 已兌換 (再換一次)' : `⭐ ${item.cost}分 兌換`}
+                        </button>
+                    </div>
+                `;
+            }).join('');
+            document.getElementById('reward-modal').classList.remove('hidden');
+        }
+
+        function closeRewardShop() {
+            document.getElementById('reward-modal').classList.add('hidden');
+        }
+
+        function claimReward(id) {
+            const item = rewardCatalog.find(r => r.id === id);
+            if (!item) return;
+            if (gameState.score < item.cost) {
+                playChime('wiggle');
+                showNotice('🌟', '積分未夠呀！', `兌換「${item.name}」需要 ${item.cost} 分，繼續拼表情儲分啦！`);
+                return;
+            }
+            gameState.score -= item.cost;
+            if (!gameState.claimedRewards.includes(id)) {
+                gameState.claimedRewards.push(id);
+            }
+            saveGameState();
+            updateScoreUI();
+            playChime('win');
+            openRewardShop();
+            showNotice(item.icon, '成功兌換！', `你換到「${item.name}」喇，做得好叻！`);
+        }
+
+        function startEyeTimer() {
+            setInterval(() => {
+                if (gameState.timerExpired) return;
+                if (gameState.secondsLeft > 0) {
+                    gameState.secondsLeft -= 1;
+                    const m = String(Math.floor(gameState.secondsLeft / 60)).padStart(2, '0');
+                    const s = String(gameState.secondsLeft % 60).padStart(2, '0');
+                    document.getElementById('timer-display').textContent = `${m}:${s}`;
+                } else {
+                    gameState.timerExpired = true;
+                    document.getElementById('timesup-modal').classList.remove('hidden');
+                }
+            }, 1000);
+        }
+
+        function resetTimerForParent() {
+            gameState.secondsLeft = 15 * 60;
+            gameState.timerExpired = false;
+            document.getElementById('timesup-modal').classList.add('hidden');
+        }
+
+        function updateScoreUI() {
+            document.getElementById('score-display').textContent = `${gameState.score} 分`;
+            document.getElementById('modal-score-display').textContent = gameState.score;
+        }
+
+        function showNotice(icon, title, body) {
+            document.getElementById('msg-icon').textContent = icon;
+            document.getElementById('msg-title').textContent = title;
+            document.getElementById('msg-body').textContent = body;
+            document.getElementById('msg-modal').classList.remove('hidden');
+        }
+
+        function closeMsgModal() {
+            document.getElementById('msg-modal').classList.add('hidden');
+        }
+
+        function saveGameState() {
+            localStorage.setItem('feelingFaceNoHK_v1', JSON.stringify({
+                score: gameState.score,
+                claimedRewards: gameState.claimedRewards
+            }));
+        }
+
+        function initFeelingGame() {
+            const raw = localStorage.getItem('feelingFaceNoHK_v1');
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    gameState.score = parsed.score ?? 0;
+                    gameState.claimedRewards = parsed.claimedRewards || [];
+                } catch (e) {}
+            }
+            updateScoreUI();
+            renderFeelingCard();
+            startEyeTimer();
+        }
+
+        window.onload = initFeelingGame;
+    </script>
+</body>
+</html>
